@@ -3,3 +3,4 @@ dist/
 coverage/
 *-profile-report.json
 *.tgz
+artifacts/
