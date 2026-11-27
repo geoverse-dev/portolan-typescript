@@ -9,7 +9,7 @@
 | Graph building and deterministic planning | Implemented | Write Profile v1.1, W01–W36 |
 | Copy-on-write editing and round trips | Implemented | Write Profile v1.1, R01–R08 |
 | Node local-file transport | Implemented | SDK unit test and shared file fixtures |
-| Browser fetch transport | Implemented, browser runner pending | Read Profile HTTP fixtures run in Node |
+| Browser fetch transport | Implemented | Local Chromium tests cover redirects, failures, reads, validation, and planning |
 | Registry snapshot APIs | Out of scope | None |
 | Complete normative validation | Out of scope | Use Rashid |
 

@@ -12,7 +12,8 @@ Node.js 20+, TypeScript 5.8. Pure ESM, with no runtime dependencies.
 
 ```sh
 npm ci
-npm run check
+make install-browser
+make check
 ```
 
 ```ts
@@ -39,3 +40,5 @@ For local files, import `nodeTransport` from `@geoverse-dev/portolan/node` and p
 - [Kickoff implementation plan](docs/implementation-plan.md)
 
 Apache-2.0. The SDK checks a documented metadata subset. Use Rashid for complete catalog validation.
+
+Useful local targets are `make test`, `make coverage`, `make test-browser`, `make conformance`, and `make check-all`.
