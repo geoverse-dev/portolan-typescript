@@ -1,0 +1,23 @@
+name: Release candidate verification
+on:
+  workflow_dispatch:
+jobs:
+  verify-package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: make coverage
+      - run: make consumer
+      - run: mkdir -p artifacts/package
+      - run: npm pack --pack-destination artifacts/package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package-candidate
+          path: artifacts/package/*.tgz
+# This workflow verifies and stores a candidate artifact. It does not publish to npm or create a tag.

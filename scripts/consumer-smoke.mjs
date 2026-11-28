@@ -1,0 +1,40 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const directory = await mkdtemp(join(tmpdir(), 'portolan-typescript-consumer-'));
+const run = (command, args) => {
+  const result = spawnSync(command, args, { cwd: directory, encoding: 'utf8', stdio: 'pipe' });
+  if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+};
+
+try {
+  const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', directory], { encoding: 'utf8', stdio: 'pipe' });
+  if (packed.status !== 0) throw new Error(`npm pack failed\n${packed.stdout}\n${packed.stderr}`);
+  const filename = JSON.parse(packed.stdout)[0].filename;
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+  run('npm', ['install', `./${filename}`, 'typescript@5.8.3']);
+  await writeFile(join(directory, 'consumer.mjs'), `
+    import { CatalogBuilder, WritePlanner } from '@geoverse-dev/portolan';
+    import { nodeTransport } from '@geoverse-dev/portolan/node';
+    const graph = new CatalogBuilder({ id: 'consumer', specVersion: '0.3.0' }).title('Consumer').description('Smoke test').build();
+    const plan = new WritePlanner().plan(graph);
+    if (plan.operations[0]?.key !== 'catalog.json' || typeof nodeTransport.read !== 'function') process.exit(1);
+  `);
+  await writeFile(join(directory, 'consumer.ts'), `
+    import { CatalogBuilder, WritePlanner } from '@geoverse-dev/portolan';
+    import type { Transport } from '@geoverse-dev/portolan';
+    import { nodeTransport } from '@geoverse-dev/portolan/node';
+    const transport: Transport = nodeTransport;
+    new WritePlanner().plan(new CatalogBuilder({ id: 'typed', specVersion: '0.3.0' }).title('Typed').description('Typed').build());
+    void transport;
+  `);
+  await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', noEmit: true }, include: ['consumer.ts'] }));
+  run('node', ['consumer.mjs']);
+  run('npx', ['tsc', '-p', 'tsconfig.json']);
+  console.log('consumer smoke passed: runtime imports and declarations');
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}
