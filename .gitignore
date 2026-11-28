@@ -3,3 +3,6 @@ dist/
 coverage/
 *-profile-report.json
 *.tgz
+artifacts/
+playwright-report/
+test-results/

@@ -1,7 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Pass the shared read, resource-resolution, compatibility, metadata-validation, and write profiles.
+- Add browser-safe and Node-specific transports.
+- Add deterministic authoring, editing, documentation, and round-trip support.
+- Add enforced coverage, Chromium, package-consumer, and packaging gates.
+
 ## 0.1.0 (kickoff)
 
 - Initial native TypeScript metadata reader, authoring graph, editor and write planner.
 - Initial conformance adapter and smoke tests.
-- Full conformance and registry parity pending.
+- Full conformance and distribution verification were pending at this baseline.

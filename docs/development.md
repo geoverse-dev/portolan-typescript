@@ -1,3 +1,16 @@
 # Development and distribution
 
-Run `npm install`, `npm test`, `npm pack --dry-run`. TypeScript strict mode and declaration generation are enabled. Tests use Node's built-in test runner. CI runs build and tests on Node 22 and 24. Before release, generate and commit the npm lockfile, add lint and coverage gates (target 85% line and branch coverage as in sibling SDKs), pin and execute conformance in CI, and verify package exports and browser compatibility. Do not publish until acceptance criteria are met. No credentials or automated publication are configured.
+Install the project and its local browser once:
+
+```sh
+make install
+make install-browser
+```
+
+Run the regular local gate with `make check`. It runs type checking, unit coverage, Chromium tests, a clean consumer install, examples, and the package dry run. Run `make check-all` to include the pinned shared Conformance profiles.
+
+The coverage gate requires at least 85% for lines and branches. Tests use Node's built-in test runner and c8. Browser tests use Playwright with a deterministic local HTTP server. They do not use live external catalogs.
+
+CI checks Node 20, 22, and 24. Separate jobs run Chromium and the shared profiles. Conformance reports are workflow artifacts and are not versioned.
+
+The manual release-candidate workflow verifies a package artifact but cannot publish it. Publication requires a separate maintainer decision and workflow change.
