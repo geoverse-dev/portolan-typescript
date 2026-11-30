@@ -29,4 +29,4 @@ Run `make check-all` to repeat the local gates. Generated reports and packages a
 - Metadata validation covers the shared profile only. It does not replace Rashid.
 - The SDK does not read geospatial asset bytes or publish to storage.
 - Browser behavior depends on the remote server's CORS policy.
-- npm publication and the GitHub release remain pending.
+- Version `1.0.0-rc.1` is published on npm and verified from a clean Node 20 project.
