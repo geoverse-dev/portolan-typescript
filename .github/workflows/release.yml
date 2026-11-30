@@ -1,23 +1,46 @@
-name: Release candidate verification
+name: Release candidate
+
 on:
-  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
 jobs:
-  verify-package:
+  verify-and-release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+      - name: Verify tag and package version
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          test "${GITHUB_REF_NAME}" = "v${version}"
       - run: npm ci
-      - run: make coverage
-      - run: make consumer
-      - run: mkdir -p artifacts/package
-      - run: npm pack --pack-destination artifacts/package
+      - run: npx playwright install --with-deps chromium
+      - run: make release-check
+      - name: Package release artifact
+        run: |
+          mkdir -p artifacts/package
+          npm pack --pack-destination artifacts/package
+          sha256sum artifacts/package/*.tgz > artifacts/package/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: npm-package-candidate
-          path: artifacts/package/*.tgz
-# This workflow verifies and stores a candidate artifact. It does not publish to npm or create a tag.
+          name: npm-package
+          path: artifacts/package/
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "${GITHUB_REF_NAME}"
+          artifacts/package/*.tgz
+          artifacts/package/SHA256SUMS
+          --generate-notes
+          --prerelease

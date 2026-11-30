@@ -1,6 +1,6 @@
 # SDK status
 
-Status recorded on 28 November 2026 from branch `feat/typescript-sdk-consolidation`.
+Status updated on 30 November 2026 while preparing `1.0.0-rc.1`.
 
 ## Implemented
 
@@ -29,4 +29,4 @@ Run `make check-all` to repeat the local gates. Generated reports and packages a
 - Metadata validation covers the shared profile only. It does not replace Rashid.
 - The SDK does not read geospatial asset bytes or publish to storage.
 - Browser behavior depends on the remote server's CORS policy.
-- No npm version, tag, remote release, or publication is prepared by this status record.
+- npm publication and the GitHub release remain pending.
