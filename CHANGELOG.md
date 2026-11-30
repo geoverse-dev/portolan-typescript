@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.1 (2026-11-30)
 
 - Pass the shared read, resource-resolution, compatibility, metadata-validation, and write profiles.
 - Add browser-safe and Node-specific transports.

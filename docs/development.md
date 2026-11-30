@@ -13,4 +13,9 @@ The coverage gate requires at least 85% for lines and branches. Tests use Node's
 
 CI checks Node 20, 22, and 24. Separate jobs run Chromium and the shared profiles. Conformance reports are workflow artifacts and are not versioned.
 
-The manual release-candidate workflow verifies a package artifact but cannot publish it. Publication requires a separate maintainer decision and workflow change.
+Run `make release-check` from a clean checkout before a release. It runs all
+local gates, shared Conformance, package inspection, and `npm publish --dry-run`.
+
+The first npm publication uses `make publish-first CONFIRM_PUBLISH=1` from an
+exact version tag. Later releases use the manually approved Trusted Publishing
+workflow without a long-lived npm token.

@@ -1,4 +1,4 @@
-.PHONY: install install-browser build typecheck lint test coverage test-browser consumer examples conformance check check-all pack clean
+.PHONY: install install-browser build typecheck lint test coverage test-browser consumer examples conformance check check-all pack package-list publish-dry-run release-check publish-first clean
 
 install:
 	npm ci
@@ -35,6 +35,21 @@ conformance:
 
 pack:
 	npm pack --dry-run
+
+package-list:
+	npm pack --dry-run --json
+
+publish-dry-run:
+	npm publish --dry-run --access public --tag next
+
+release-check: check-all package-list publish-dry-run
+
+publish-first: release-check
+	@test "$(CONFIRM_PUBLISH)" = "1" || { echo "Set CONFIRM_PUBLISH=1 after reviewing the package." >&2; exit 2; }
+	@version=$$(node -p "require('./package.json').version"); \
+		test "$$(git describe --exact-match --tags HEAD)" = "v$$version" || { echo "HEAD must have the exact tag v$$version." >&2; exit 2; }
+	@test -z "$$(git status --porcelain)" || { echo "The worktree must be clean." >&2; exit 2; }
+	npm publish --access public --tag next
 
 check: typecheck coverage test-browser consumer examples pack
 
