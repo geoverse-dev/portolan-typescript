@@ -8,10 +8,17 @@ mkdir -p artifacts/conformance
 
 run_profile() {
   local profile="$1"
-  uvx --from "$SOURCE" portolan-conformance run \
-    --profile "$profile" \
-    --adapter "$ADAPTER" \
-    --report "artifacts/conformance/${profile}.json"
+  if [[ -n "${PORTOLAN_CONFORMANCE:-}" ]]; then
+    "$PORTOLAN_CONFORMANCE" run \
+      --profile "$profile" \
+      --adapter "$ADAPTER" \
+      --report "artifacts/conformance/${profile}.json"
+  else
+    uvx --from "$SOURCE" portolan-conformance run \
+      --profile "$profile" \
+      --adapter "$ADAPTER" \
+      --report "artifacts/conformance/${profile}.json"
+  fi
 }
 
 case "${1:-all}" in
