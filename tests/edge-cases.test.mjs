@@ -144,3 +144,36 @@ test('href resolution preserves absolute schemes and rejects invalid bases', () 
   assert.equal(resolveHref('https://x/catalog.json', 's3://bucket/data'), 's3://bucket/data');
   assert.throws(() => resolveHref('not a URL', 'child.json'), errorCode('READ_ERROR'));
 });
+
+test('planner rejects disconnected and cyclic managed graphs', () => {
+  const root = { key: 'catalog.json', document: rootDocument() };
+  assert.throws(() => new WritePlanner().plan(new CatalogGraph('0.3.0', [
+    root, { key: 'orphan/catalog.json', document: rootDocument({ id: 'orphan' }) },
+  ])), errorCode('INVALID_REQUEST'));
+  assert.throws(() => new WritePlanner().plan(new CatalogGraph('0.3.0', [
+    root,
+    { key: 'a/catalog.json', parentKey: 'b/catalog.json', document: rootDocument({ id: 'a' }) },
+    { key: 'b/catalog.json', parentKey: 'a/catalog.json', document: rootDocument({ id: 'b' }) },
+  ])), errorCode('INVALID_REQUEST'));
+});
+
+test('planner replaces managed structural links and retains opaque links', () => {
+  const plan = new WritePlanner().plan(new CatalogGraph('0.3.0', [{
+    key: 'catalog.json', document: rootDocument({ links: [
+      { rel: 'self', href: 'stale.json', type: 'text/plain' },
+      { rel: 'root', href: 'stale-root.json' },
+      { rel: 'alternate', href: 'https://example.test/catalog.json', 'x-vendor': true },
+    ], 'x-vendor': { keep: true } }),
+  }]));
+  const document = JSON.parse(new TextDecoder().decode(plan.operations[0].content));
+  assert.deepEqual(document.links, [
+    { href: 'https://example.test/catalog.json', rel: 'alternate', 'x-vendor': true },
+    { href: 'catalog.json', rel: 'root', type: 'application/json' },
+    { href: 'catalog.json', rel: 'self', type: 'application/json' },
+  ]);
+});
+
+test('serializer preserves bigint JSON integers exactly', () => {
+  const document = new TextDecoder().decode(serializeDocument({ value: 184467440737095516160n }));
+  assert.equal(document, '{"value":184467440737095516160}\n');
+});

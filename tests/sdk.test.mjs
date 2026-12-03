@@ -11,3 +11,45 @@ test('recursive read and original asset href',async()=>{const data={'https://x/c
 test('metadata validation reports version-aware findings and scope',async()=>{const document={type:'Catalog',id:'demo',description:'Demo',stac_extensions:['https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json'],links:[{rel:'child',href:'collection.json'}]};const collection={type:'Collection',id:'roads',title:'Roads',assets:{data:{href:'s3://bucket/roads.parquet',alternate:{https:{href:'https://example.test/roads.parquet'}}}}};const t={async read(uri){return {uri,document:uri.endsWith('collection.json')?collection:document}}};const result=await validateMetadata(await Catalog.open('https://example.test/catalog.json',t));assert.equal(result.specVersion,'0.3.0');assert.equal(result.valid,false);assert.deepEqual(result.findings.map(({code,severity})=>({code,severity})),[{code:'PTL-TTL-001',severity:'error'},{code:'PTL-AST-002',severity:'warning'}]);assert.deepEqual(result.uncheckedScopes,['asset-bytes','live-hosting']);});
 test('metadata validation rejects unsupported declared profiles',async()=>{const t={async read(uri){return {uri,document:{type:'Catalog',id:'demo',title:'Demo',stac_extensions:['https://schemas.portolan-sdi.org/portolan/v9.9.9/schema.json']}}}};await assert.rejects(()=>validateMetadata(new Catalog({type:'Catalog',id:'demo',title:'Demo',stac_extensions:['https://schemas.portolan-sdi.org/portolan/v9.9.9/schema.json']},'https://example.test/catalog.json',t)),error=>error instanceof PortolanError&&error.code==='UNSUPPORTED_PROFILE');});
 test('node transport reads local JSON and maps missing files',async()=>{const directory=await mkdtemp(join(tmpdir(),'portolan-ts-test-'));try{const path=join(directory,'catalog.json');await writeFile(path,JSON.stringify({type:'Catalog',id:'local'}));assert.equal((await nodeTransport.read(path)).document.id,'local');await assert.rejects(()=>nodeTransport.read(join(directory,'missing.json')),error=>error instanceof PortolanError&&error.code==='NOT_FOUND');}finally{await rm(directory,{recursive:true,force:true});}});
+
+test('tolerant traversal keeps independent branches and reports failures', async () => {
+  const values = {
+    'https://x/catalog.json': { type: 'Catalog', id: 'root', links: [
+      { rel: 'child', href: 'a.json' }, { rel: 'child', href: 'missing.json' },
+      { rel: 'child', href: 'branch.json' },
+    ] },
+    'https://x/a.json': { type: 'Collection', id: 'a' },
+    'https://x/branch.json': { type: 'Catalog', id: 'branch', links: [
+      { rel: 'child', href: 'catalog.json' }, { rel: 'child', href: 'c.json' },
+    ] },
+    'https://x/c.json': { type: 'Collection', id: 'c' },
+  };
+  const transport = { async read(uri) {
+    if (uri.endsWith('missing.json')) throw new PortolanError('NOT_FOUND', 'missing');
+    return { uri, document: values[uri] };
+  } };
+  const result = await (await Catalog.open('https://x/catalog.json', transport)).collectionsTolerant();
+  assert.deepEqual(result.entries.map(entry => entry.id), ['a', 'c']);
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.diagnostics, [{
+    code: 'NOT_FOUND', reference: 'https://x/missing.json',
+    parentReference: 'https://x/catalog.json', operation: 'read_child',
+    message: 'Linked document was not found',
+  }]);
+});
+
+test('tolerant recursive items distinguish item failures and sanitize references', async () => {
+  const transport = { async read(uri) {
+    if (uri.includes('secret')) throw new PortolanError('READ_ERROR', 'secret');
+    return { uri, document: uri.endsWith('catalog.json')
+      ? { type: 'Catalog', id: 'root', links: [
+          { rel: 'item', href: 'a.json' },
+          { rel: 'item', href: 'https://user:pass@x/secret.json?token=1#part' },
+        ] }
+      : { type: 'Feature', id: 'a' } };
+  } };
+  const result = await (await Catalog.open('https://x/catalog.json', transport)).itemsRecursiveTolerant();
+  assert.deepEqual(result.entries.map(entry => entry.id), ['a']);
+  assert.equal(result.diagnostics[0].operation, 'read_item');
+  assert.equal(result.diagnostics[0].reference, 'https://x/secret.json');
+});

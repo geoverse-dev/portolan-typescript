@@ -55,12 +55,12 @@ function applyChanges(graph, changes = []) {
   return editor.build();
 }
 
-const planResult = plan => ({
-  profile_version: '1.1', spec_version: plan.specVersion,
+const planResult = (plan, profileVersion) => ({
+  profile_version: profileVersion, spec_version: plan.specVersion,
   operations: plan.operations.map(operation => ({ kind: operation.kind, key: operation.key, ...(operation.kind === 'put' ? { content: new TextDecoder().decode(operation.content) } : {}) })),
 });
 
-async function roundtrip(plan) {
+async function roundtrip(plan, profileVersion) {
   const directory = mkdtempSync(join(tmpdir(), 'portolan-typescript-'));
   try {
     for (const operation of plan.operations) {
@@ -77,7 +77,7 @@ async function roundtrip(plan) {
         documents.push({ key: operation.key, document: document.data });
       } else documentation.push({ key: operation.key, content: new TextDecoder().decode(operation.content) });
     }
-    return { profile_version: '1.1', documents, ...(documentation.length ? { documentation } : {}) };
+    return { profile_version: profileVersion, documents, ...(documentation.length ? { documentation } : {}) };
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
@@ -87,8 +87,18 @@ async function authoring(operation, input) {
   const priorManagedKeys = input.prior_managed_keys ?? [], keyPrefix = input.key_prefix ?? '';
   if (!Array.isArray(priorManagedKeys) || priorManagedKeys.some(key => typeof key !== 'string') || typeof keyPrefix !== 'string') invalid();
   const plan = new WritePlanner().plan(graph, { priorManagedKeys, keyPrefix });
-  return operation === 'roundtrip' ? roundtrip(plan) : planResult(plan);
+  return operation === 'roundtrip' ? roundtrip(plan, input.profileVersion) : planResult(plan, input.profileVersion);
 }
+
+const traversalResult = result => ({
+  profile_version: '1',
+  entries: result.entries.map(value => ({ id: value.id, uri: value.href })),
+  diagnostics: result.diagnostics.map(value => ({
+    code: value.code, reference: value.reference, parent_reference: value.parentReference,
+    operation: value.operation, message: value.message,
+  })),
+  complete: result.complete,
+});
 
 async function read(operation, uri) {
   const document = await openDocument(uri, nodeTransport);
@@ -98,8 +108,10 @@ async function read(operation, uri) {
     case 'inspect': return { type: document.type, id: document.id, title: document.title, description: document.description, stac_version: document.stacVersion, stac_extensions: document.stacExtensions };
     case 'children': return entries(document.children());
     case 'collections': return { entries: (document instanceof Catalog ? await document.collections() : []).map(entry).sort((a, b) => sort(a.id, b.id) || sort(a.uri, b.uri)) };
+    case 'collections_tolerant': return document instanceof Catalog ? traversalResult(await document.collectionsTolerant()) : invalid();
     case 'items': return entries(document.directItemLinks());
     case 'items_recursive': return entries(await document.itemLinks());
+    case 'items_recursive_tolerant': return traversalResult(await document.itemsRecursiveTolerant());
     case 'assets': return { entries: document.assets().map(asset => ({ key: asset.key, href: asset.originalHref, resolved_href: asset.href, type: asset.mediaType, roles: asset.roles, title: asset.data.title ?? null, description: asset.data.description ?? null, extra_fields: extra(asset.data, ['href', 'type', 'roles', 'title', 'description']) })).sort((a, b) => sort(a.key, b.key)) };
     case 'links': return { entries: document.links().map(link => ({ rel: link.rel, href: link.originalHref, resolved_href: link.href, type: link.mediaType, title: link.title, extra_fields: extra(link.data, ['rel', 'href', 'type', 'title']) })).sort((a, b) => sort(a.rel, b.rel) || sort(a.href, b.href)) };
     default: throw new PortolanError('UNSUPPORTED_OPERATION', 'Not implemented');
@@ -111,7 +123,9 @@ async function run(request) {
   if (typeof request.operation !== 'string') invalid();
   if (['plan_write', 'edit_plan', 'roundtrip'].includes(request.operation)) {
     if (!request.input || Object.hasOwn(request, 'uri')) invalid();
-    return authoring(request.operation, request.input);
+    const profileVersion = request.profile_version ?? '1.1';
+    if (!['1.1', '1.2'].includes(profileVersion)) invalid();
+    return authoring(request.operation, { ...request.input, profileVersion });
   }
   if (typeof request.uri !== 'string' || !request.uri || Object.hasOwn(request, 'input')) invalid();
   if (request.operation === 'validate_metadata') {
@@ -127,10 +141,37 @@ async function run(request) {
 
 try {
   let request;
-  try { request = JSON.parse(readFileSync(0, 'utf8')); } catch { invalid(); }
+  try { request = parseJsonPreservingIntegers(readFileSync(0, 'utf8')); } catch { invalid(); }
   if (!request || typeof request !== 'object' || Array.isArray(request)) invalid();
   console.log(JSON.stringify({ status: 'ok', result: await run(request) }));
 } catch (error) {
   if (error instanceof PortolanError) console.log(JSON.stringify({ status: 'error', error: { code: error.code } }));
   else { console.error(error); process.exitCode = 1; }
+}
+
+function parseJsonPreservingIntegers(source) {
+  let marker = '__PORTOLAN_BIGINT__';
+  while (source.includes(marker)) marker += '_';
+  let transformed = '';
+  for (let index = 0; index < source.length;) {
+    if (source[index] === '"') {
+      const start = index++;
+      while (index < source.length) {
+        if (source[index] === '\\') index += 2;
+        else if (source[index++] === '"') break;
+      }
+      transformed += source.slice(start, index);
+      continue;
+    }
+    const match = source.slice(index).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+    if (match) {
+      const token = match[0];
+      if (!/[.eE]/.test(token) && (BigInt(token) > BigInt(Number.MAX_SAFE_INTEGER) || BigInt(token) < BigInt(Number.MIN_SAFE_INTEGER))) transformed += JSON.stringify(marker + token);
+      else transformed += token;
+      index += token.length;
+      continue;
+    }
+    transformed += source[index++];
+  }
+  return JSON.parse(transformed, (_key, value) => typeof value === 'string' && value.startsWith(marker) ? BigInt(value.slice(marker.length)) : value);
 }

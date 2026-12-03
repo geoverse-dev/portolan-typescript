@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly CONFORMANCE_REVISION="0f7f1b1c20be80e7705b2fe1a6e32b6ef26379a9"
+readonly CONFORMANCE_REVISION="v0.7.0"
 readonly SOURCE="git+https://github.com/geoverse-dev/portolan-conformance.git@${CONFORMANCE_REVISION}"
 readonly ADAPTER="node $(pwd)/scripts/conformance-adapter.mjs"
 mkdir -p artifacts/conformance
@@ -21,7 +21,8 @@ case "${1:-all}" in
     run_profile compatibility
     run_profile metadata-validation
     run_profile write
+    run_profile traversal-resilience
     ;;
-  read|resource-resolution|compatibility|metadata-validation|write) run_profile "$1" ;;
+  read|resource-resolution|compatibility|metadata-validation|write|traversal-resilience) run_profile "$1" ;;
   *) echo "Unknown conformance profile: $1" >&2; exit 2 ;;
 esac
