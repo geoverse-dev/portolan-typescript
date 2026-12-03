@@ -9,6 +9,7 @@ import { nodeTransport } from '../dist/node.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { packFilename } from '../scripts/npm-pack-metadata.mjs';
 
 const errorCode = code => error => error instanceof PortolanError && error.code === code;
 const rootDocument = (extra = {}) => ({ type: 'Catalog', stac_version: '1.1.0', id: 'demo', title: 'Demo', description: 'Demo', ...extra });
@@ -176,4 +177,11 @@ test('planner replaces managed structural links and retains opaque links', () =>
 test('serializer preserves bigint JSON integers exactly', () => {
   const document = new TextDecoder().decode(serializeDocument({ value: 184467440737095516160n }));
   assert.equal(document, '{"value":184467440737095516160}\n');
+});
+
+test('consumer smoke reads npm 10 and npm 12 pack metadata', () => {
+  const entry = { filename: 'geoverse-dev-portolan-1.0.0-rc.3.tgz' };
+  assert.equal(packFilename(JSON.stringify([entry]), '@geoverse-dev/portolan'), entry.filename);
+  assert.equal(packFilename(JSON.stringify({ '@geoverse-dev/portolan': entry }), '@geoverse-dev/portolan'), entry.filename);
+  assert.throws(() => packFilename('{}', '@geoverse-dev/portolan'), /package filename/);
 });

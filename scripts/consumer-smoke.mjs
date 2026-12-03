@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { packFilename } from './npm-pack-metadata.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'portolan-typescript-consumer-'));
 const run = (command, args) => {
@@ -13,7 +14,7 @@ const run = (command, args) => {
 try {
   const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', directory], { encoding: 'utf8', stdio: 'pipe' });
   if (packed.status !== 0) throw new Error(`npm pack failed\n${packed.stdout}\n${packed.stderr}`);
-  const filename = JSON.parse(packed.stdout)[0].filename;
+  const filename = packFilename(packed.stdout, '@geoverse-dev/portolan');
   await writeFile(join(directory, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   run('npm', ['install', `./${filename}`, 'typescript@5.8.3']);
   await writeFile(join(directory, 'consumer.mjs'), `
