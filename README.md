@@ -2,7 +2,7 @@
 
 A lightweight, native TypeScript SDK for Portolan catalog metadata, part of the [geoverse.dev](https://geoverse.dev) SDK ecosystem alongside [Python](https://github.com/geoverse-dev/portolan-python) and [Java](https://github.com/geoverse-dev/portolan-java).
 
-**Version `1.0.0-rc.1` is the first release candidate.**
+**Version `1.0.0-rc.2` aligns the SDK with Portolan Conformance v0.7.0.**
 
 Portolan defines the contract. Specialized tools implement data processing. This SDK reads static STAC metadata, builds and edits catalog graphs in memory, and produces storage-independent write plans. Applications own publishing, storage credentials and asset bytes. Rashid remains the normative validator.
 
