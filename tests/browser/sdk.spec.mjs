@@ -31,11 +31,20 @@ test('builds, edits, validates, and plans without storage access', async ({ page
     const catalog = await Catalog.open('/fixtures/catalog.json');
     const validation = await validateMetadata(catalog);
     const graph = new CatalogBuilder({ id: 'browser', specVersion: '0.3.0' }).title('Browser').description('Browser test').build();
-    const edited = new CatalogEditor(graph).setField('catalog.json', 'x-browser', true).build();
+    const edited = new CatalogEditor(graph)
+      .setField('catalog.json', 'x-browser', true)
+      .setDocumentation({ ownerKey: 'catalog.json', key: 'README.md', relation: 'describedby', content: '# Browser\n' })
+      .setDocumentation({ ownerKey: 'catalog.json', key: 'AGENTS.md', relation: 'agents', content: '# Agents\n' })
+      .build();
     const plan = new WritePlanner().plan(edited);
-    return { valid: validation.valid, operations: plan.operations.map(value => [value.kind, value.key]), document: JSON.parse(new TextDecoder().decode(plan.operations[0].content)) };
+    const catalogOperation = plan.operations.find(value => value.key === 'catalog.json');
+    return { valid: validation.valid, operations: plan.operations.map(value => [value.kind, value.key]), document: JSON.parse(new TextDecoder().decode(catalogOperation.content)) };
   });
   expect(result.valid).toBe(true);
-  expect(result.operations).toEqual([['put', 'catalog.json']]);
+  expect(result.operations).toEqual([
+    ['put', 'AGENTS.md'],
+    ['put', 'README.md'],
+    ['put', 'catalog.json'],
+  ]);
   expect(result.document['x-browser']).toBe(true);
 });

@@ -18,18 +18,27 @@ try {
   await writeFile(join(directory, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   run('npm', ['install', `./${filename}`, 'typescript@5.8.3']);
   await writeFile(join(directory, 'consumer.mjs'), `
-    import { CatalogBuilder, WritePlanner } from '@geoverse-dev/portolan';
+    import { CatalogBuilder, CatalogEditor, WritePlanner } from '@geoverse-dev/portolan';
     import { nodeTransport } from '@geoverse-dev/portolan/node';
-    const graph = new CatalogBuilder({ id: 'consumer', specVersion: '0.3.0' }).title('Consumer').description('Smoke test').build();
+    const root = new CatalogBuilder({ id: 'consumer', specVersion: '0.3.0' }).title('Consumer').description('Smoke test').build();
+    const graph = new CatalogEditor(root)
+      .setDocumentation({ ownerKey: 'catalog.json', key: 'README.md', relation: 'describedby', content: '# Consumer' })
+      .setDocumentation({ ownerKey: 'catalog.json', key: 'AGENTS.md', relation: 'agents', content: '# Agents' })
+      .build();
     const plan = new WritePlanner().plan(graph);
-    if (plan.operations[0]?.key !== 'catalog.json' || typeof nodeTransport.read !== 'function') process.exit(1);
+    if (!plan.operations.some((operation) => operation.key === 'catalog.json') || typeof nodeTransport.read !== 'function') process.exit(1);
   `);
   await writeFile(join(directory, 'consumer.ts'), `
-    import { CatalogBuilder, WritePlanner } from '@geoverse-dev/portolan';
+    import { CatalogBuilder, CatalogEditor, WritePlanner } from '@geoverse-dev/portolan';
     import type { Transport } from '@geoverse-dev/portolan';
     import { nodeTransport } from '@geoverse-dev/portolan/node';
     const transport: Transport = nodeTransport;
-    new WritePlanner().plan(new CatalogBuilder({ id: 'typed', specVersion: '0.3.0' }).title('Typed').description('Typed').build());
+    const root = new CatalogBuilder({ id: 'typed', specVersion: '0.3.0' }).title('Typed').description('Typed').build();
+    const graph = new CatalogEditor(root)
+      .setDocumentation({ ownerKey: 'catalog.json', key: 'README.md', relation: 'describedby', content: '# Typed' })
+      .setDocumentation({ ownerKey: 'catalog.json', key: 'AGENTS.md', relation: 'agents', content: '# Agents' })
+      .build();
+    new WritePlanner().plan(graph);
     void transport;
   `);
   await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', noEmit: true }, include: ['consumer.ts'] }));

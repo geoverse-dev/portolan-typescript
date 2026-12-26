@@ -2,7 +2,7 @@
 
 A lightweight, native TypeScript SDK for Portolan catalog metadata, part of the [geoverse.dev](https://geoverse.dev) SDK ecosystem alongside [Python](https://github.com/geoverse-dev/portolan-python) and [Java](https://github.com/geoverse-dev/portolan-java).
 
-**Version `1.0.0-rc.3` aligns the SDK with Portolan Conformance v0.7.0.**
+**Version `1.0.0-rc.4` aligns the SDK with Portolan Conformance v0.8.0.**
 
 Portolan defines the contract. Specialized tools implement data processing. This SDK reads static STAC metadata, builds and edits catalog graphs in memory, and produces storage-independent write plans. Applications own publishing, storage credentials and asset bytes. Rashid remains the normative validator.
 
@@ -21,11 +21,21 @@ make check
 ```
 
 ```ts
-import { Catalog, CatalogBuilder, WritePlanner } from '@geoverse-dev/portolan';
+import { Catalog, CatalogBuilder, CatalogEditor, WritePlanner } from '@geoverse-dev/portolan';
 const catalog = await Catalog.open('https://example.org/catalog.json');
 for (const collection of await catalog.collections()) console.log(collection.id);
-const graph = new CatalogBuilder({id:'demo', specVersion:'0.3.0'})
+const base = new CatalogBuilder({id:'demo', specVersion:'0.3.0'})
   .title('Demo').description('Example catalog').build();
+const graph = new CatalogEditor(base)
+  .setDocumentation({
+    ownerKey: 'catalog.json', key: 'README.md',
+    relation: 'describedby', content: '# Demo\n',
+  })
+  .setDocumentation({
+    ownerKey: 'catalog.json', key: 'AGENTS.md',
+    relation: 'agents', content: '# Agents\n',
+  })
+  .build();
 const plan = new WritePlanner().plan(graph);
 for (const op of plan.operations) console.log(op.kind, op.key);
 ```

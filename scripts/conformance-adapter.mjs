@@ -124,7 +124,7 @@ async function run(request) {
   if (['plan_write', 'edit_plan', 'roundtrip'].includes(request.operation)) {
     if (!request.input || Object.hasOwn(request, 'uri')) invalid();
     const profileVersion = request.profile_version ?? '1.1';
-    if (!['1.1', '1.2'].includes(profileVersion)) invalid();
+    if (!['1.1', '1.2', '1.3'].includes(profileVersion)) invalid();
     return authoring(request.operation, { ...request.input, profileVersion });
   }
   if (typeof request.uri !== 'string' || !request.uri || Object.hasOwn(request, 'input')) invalid();

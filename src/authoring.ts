@@ -48,6 +48,22 @@ const links=(d:JsonObject):JsonObject[]=>{if(d.links==null)return [];if(!Array.i
 const link=(rel:string,href:string,type='application/json',title?:string):JsonObject=>({rel,href,type,...(title?{title}:{})});
 const managedTarget=(owner:string,href:string):string|null=>{if(/^[a-z][a-z0-9+.-]*:/i.test(href)||href.startsWith('/'))return null;const parts=[...owner.split('/').slice(0,-1),...href.split('/')],out:string[]=[];for(const part of parts){if(!part||part==='.')continue;if(part==='..')out.pop();else out.push(part);}return out.join('/');};
 const unmanagedLinks=(entry:ManagedDocument,managed:Set<string>):JsonObject[]=>links(entry.document).filter(value=>{const relation=str(value.rel),href=str(value.href);if(['self','root','parent','collection'].includes(relation??''))return false;if((relation==='child'||relation==='item')&&href&&managedTarget(entry.key,href) && managed.has(managedTarget(entry.key,href)!))return false;return true;});
+function requirePublicationDocumentation(graph:CatalogGraph):void {
+  const byOwner=new Map<string,Map<string,DocumentationEntry>>();
+  for(const entry of graph.documentation){const owned=byOwner.get(entry.ownerKey)??new Map<string,DocumentationEntry>();owned.set(entry.key,entry);byOwner.set(entry.ownerKey,owned);}
+  for(const owner of graph.documents){
+    if(!['Catalog','Collection'].includes(String(owner.document.type)))continue;
+    const parts=owner.key.split('/');parts.pop();const prefix=parts.length?parts.join('/')+'/':'';
+    const owned=byOwner.get(owner.key)??new Map<string,DocumentationEntry>();
+    const expected:[string,string,string][]=[
+      [prefix+'README.md','describedby','README.md'],
+      [prefix+'AGENTS.md','agents','AGENTS.md'],
+    ];
+    for(const [key,relation,name] of expected){const entry=owned.get(key)??fail('MISSING_REQUIRED_METADATA',name+' is required beside '+owner.key);if(entry.relation!==relation||(entry.mediaType??'text/markdown')!=='text/markdown')fail('MISSING_REQUIRED_METADATA',name+' has invalid link metadata');}
+    const readme=owned.get(prefix+'README.md')!.content;
+    if(!readme.trim()||!/^#{1,6}\s+\S/m.test(readme))fail('MISSING_REQUIRED_METADATA','README.md requires a Markdown title');
+  }
+}
 export class WritePlanner {
   plan(graph:CatalogGraph,options:WriteOptions={}):WritePlan {
     if(graph.specVersion!==SUPPORTED_SPEC_VERSION)fail('UNSUPPORTED_SPEC_VERSION','Unsupported spec');
@@ -59,9 +75,10 @@ export class WritePlanner {
     for(const e of docs){const d=e.document;const fields=['type','stac_version','id',...(d.type==='Feature'?['collection','properties']:['title','description'])];if(!['Catalog','Collection','Feature'].includes(String(d.type))||fields.some(k=>d[k]==null||d[k]===''))fail('MISSING_REQUIRED_METADATA','Missing metadata');if(e.parentKey&&!by.has(e.parentKey))fail('MISSING_REQUIRED_METADATA','Missing parent');if(!['child','item'].includes(e.relation??'child'))fail('INVALID_REQUEST','Invalid relation');}
     for(const e of docs){if(e.key==='catalog.json')continue;const parentKey=e.parentKey;if(!parentKey)throw new PortolanError('INVALID_REQUEST','Disconnected document');const seen=new Set<string>([e.key]);let parent:string=parentKey;while(parent!=='catalog.json'){if(seen.has(parent))throw new PortolanError('INVALID_REQUEST','Cyclic document graph');seen.add(parent);const value=by.get(parent);const next=value?.parentKey;if(!next)throw new PortolanError('INVALID_REQUEST','Disconnected document');parent=next;}}
     for(const e of graph.documentation)if(!by.has(e.ownerKey))fail('MISSING_REQUIRED_METADATA','Missing owner');
+    requirePublicationDocumentation(graph);
     const managed=new Set(by.keys());for(const e of docs)e.document.links=unmanagedLinks(e,managed);
     for(const e of docs){const d=e.document;const ext=Array.isArray(d.stac_extensions)?d.stac_extensions:[];if(!ext.includes(PORTOLAN_SCHEMA_URI))ext.push(PORTOLAN_SCHEMA_URI);d.stac_extensions=ext;const l=links(d);l.push(link('self',e.key.split('/').at(-1)!));l.push(link('root',relative(e.key,'catalog.json')));d.links=l;if(e.parentKey){const p=by.get(e.parentKey)!;l.push(link('parent',relative(e.key,p.key)));const title=e.linkTitle||str(d.type==='Feature'&&isObject(d.properties)?d.properties.title:d.title);if(!title)return fail('MISSING_REQUIRED_METADATA','Missing link title');const pl=links(p.document);pl.push(link(e.relation??'child',relative(p.key,e.key),e.relation==='item'?'application/geo+json':'application/json',title));p.document.links=pl;if(d.type==='Feature'&&p.document.type==='Collection')l.push(link('collection',relative(e.key,p.key)));}}
-    for(const e of graph.documentation){const d=by.get(e.ownerKey)!.document;const l=links(d);l.push(link(e.relation,relative(e.ownerKey,e.key),e.mediaType??'text/markdown'));d.links=l;}
+    for(const e of graph.documentation){const d=by.get(e.ownerKey)!.document;const href=relative(e.ownerKey,e.key);const l=links(d).filter(value=>value.rel!==e.relation||value.href!==href);l.push(link(e.relation,href,e.mediaType??'text/markdown'));d.links=l;}
     const key=(k:string)=>prefix?prefix+'/'+k:k;const ops:(PutOperation|DeleteOperation)[]=[];
     for(const e of docs){const unique=new Map<string,JsonObject>();for(const l of links(e.document)){if(typeof l.rel!=='string'||typeof l.href!=='string')fail('WRITE_ERROR','Invalid link');const k=JSON.stringify([l.rel,l.href]);if(!unique.has(k))unique.set(k,l);}e.document.links=[...unique.values()].sort((a,b)=>compare(String(a.rel),String(b.rel))||compare(String(a.href),String(b.href)));ops.push({kind:'put',key:key(e.key),content:serializeDocument(e.document)});}
     for(const e of graph.documentation)ops.push({kind:'put',key:key(e.key),content:new TextEncoder().encode(e.content)});

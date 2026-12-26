@@ -14,6 +14,12 @@ import { packFilename } from '../scripts/npm-pack-metadata.mjs';
 const errorCode = code => error => error instanceof PortolanError && error.code === code;
 const rootDocument = (extra = {}) => ({ type: 'Catalog', stac_version: '1.1.0', id: 'demo', title: 'Demo', description: 'Demo', ...extra });
 const rootGraph = () => new CatalogGraph('0.3.0', [{ key: 'catalog.json', document: rootDocument() }]);
+const rootDocumentation = () => [
+  { ownerKey: 'catalog.json', key: 'README.md', relation: 'describedby', content: '# Demo\n' },
+  { ownerKey: 'catalog.json', key: 'AGENTS.md', relation: 'agents', content: '# Agents\n' },
+];
+const publicationRoot = (document = rootDocument()) =>
+  new CatalogGraph('0.3.0', [{ key: 'catalog.json', document }], rootDocumentation());
 
 test('graph import rejects malformed graph and documentation values', () => {
   for (const value of [{}, { spec_version: '0.3.0', documents: 'bad' }, { spec_version: '0.3.0', documents: [null] }, { spec_version: '0.3.0', documents: [], documentation: [null] }]) {
@@ -57,15 +63,44 @@ test('planner covers preflight domain errors', () => {
   assert.throws(() => planner.plan(new CatalogGraph('0.3.0', [{ key: 'catalog.json', document: rootDocument() }], [{ ownerKey: 'missing.json', key: 'README.md', relation: 'describedby', content: 'x' }])), errorCode('MISSING_REQUIRED_METADATA'));
 });
 
+test('planner requires the Portolan publication documentation surface', () => {
+  const planner = new WritePlanner();
+  assert.throws(() => planner.plan(rootGraph()), errorCode('MISSING_REQUIRED_METADATA'));
+  assert.throws(() => planner.plan(new CatalogGraph(
+    '0.3.0',
+    [
+      { key: 'catalog.json', document: rootDocument() },
+      { key: 'roads/collection.json', parentKey: 'catalog.json', document: { type: 'Collection', stac_version: '1.1.0', id: 'roads', title: 'Roads', description: 'Roads' } },
+    ],
+    rootDocumentation(),
+  )), errorCode('MISSING_REQUIRED_METADATA'));
+  assert.throws(() => planner.plan(new CatalogGraph(
+    '0.3.0',
+    [{ key: 'catalog.json', document: rootDocument() }],
+    [
+      { ownerKey: 'catalog.json', key: 'README.md', relation: 'alternate', content: '# Demo\n' },
+      { ownerKey: 'catalog.json', key: 'AGENTS.md', relation: 'agents', content: '# Agents\n' },
+    ],
+  )), errorCode('MISSING_REQUIRED_METADATA'));
+  assert.throws(() => planner.plan(new CatalogGraph(
+    '0.3.0',
+    [{ key: 'catalog.json', document: rootDocument() }],
+    [
+      { ownerKey: 'catalog.json', key: 'README.md', relation: 'describedby', content: 'No title\n' },
+      { ownerKey: 'catalog.json', key: 'AGENTS.md', relation: 'agents', content: '# Agents\n' },
+    ],
+  )), errorCode('MISSING_REQUIRED_METADATA'));
+});
+
 test('planner validates links, titles, assets, serialization, deletes, and prefixes', () => {
   const planner = new WritePlanner();
-  assert.throws(() => planner.plan(new CatalogGraph('0.3.0', [{ key: 'catalog.json', document: rootDocument({ links: 'bad' }) }])), errorCode('WRITE_ERROR'));
-  assert.throws(() => planner.plan(new CatalogGraph('0.3.0', [{ key: 'catalog.json', document: rootDocument() }, { key: 'item.json', parentKey: 'catalog.json', relation: 'item', document: { type: 'Feature', stac_version: '1.1.0', id: 'item', collection: 'demo', properties: {} } }])), errorCode('MISSING_REQUIRED_METADATA'));
+  assert.throws(() => planner.plan(publicationRoot(rootDocument({ links: 'bad' }))), errorCode('WRITE_ERROR'));
+  assert.throws(() => planner.plan(new CatalogGraph('0.3.0', [{ key: 'catalog.json', document: rootDocument() }, { key: 'item.json', parentKey: 'catalog.json', relation: 'item', document: { type: 'Feature', stac_version: '1.1.0', id: 'item', collection: 'demo', properties: {} } }], rootDocumentation())), errorCode('MISSING_REQUIRED_METADATA'));
   assert.throws(() => serializeDocument({ value: Number.POSITIVE_INFINITY }), errorCode('WRITE_ERROR'));
-  const graph = new CatalogGraph('0.3.0', [{ key: 'catalog.json', document: rootDocument({ links: [{ rel: 'self', href: 'catalog.json' }, { rel: 'self', href: 'catalog.json' }] }) }]);
+  const graph = publicationRoot(rootDocument({ links: [{ rel: 'self', href: 'catalog.json' }, { rel: 'self', href: 'catalog.json' }] }));
   const plan = planner.plan(graph, { keyPrefix: 'release', priorManagedKeys: ['old.json', 'old.json'] });
-  assert.deepEqual(plan.operations.map(value => [value.kind, value.key]), [['delete', 'old.json'], ['put', 'release/catalog.json']]);
-  const written = JSON.parse(new TextDecoder().decode(plan.operations[1].content));
+  assert.deepEqual(plan.operations.map(value => [value.kind, value.key]), [['delete', 'old.json'], ['put', 'release/AGENTS.md'], ['put', 'release/README.md'], ['put', 'release/catalog.json']]);
+  const written = JSON.parse(new TextDecoder().decode(plan.operations[3].content));
   assert.equal(written.links.filter(value => value.rel === 'self').length, 1);
 });
 
@@ -165,10 +200,12 @@ test('planner replaces managed structural links and retains opaque links', () =>
       { rel: 'root', href: 'stale-root.json' },
       { rel: 'alternate', href: 'https://example.test/catalog.json', 'x-vendor': true },
     ], 'x-vendor': { keep: true } }),
-  }]));
-  const document = JSON.parse(new TextDecoder().decode(plan.operations[0].content));
+  }], rootDocumentation()));
+  const document = JSON.parse(new TextDecoder().decode(plan.operations.find(operation => operation.key === 'catalog.json').content));
   assert.deepEqual(document.links, [
+    { href: 'AGENTS.md', rel: 'agents', type: 'text/markdown' },
     { href: 'https://example.test/catalog.json', rel: 'alternate', 'x-vendor': true },
+    { href: 'README.md', rel: 'describedby', type: 'text/markdown' },
     { href: 'catalog.json', rel: 'root', type: 'application/json' },
     { href: 'catalog.json', rel: 'self', type: 'application/json' },
   ]);
@@ -180,7 +217,7 @@ test('serializer preserves bigint JSON integers exactly', () => {
 });
 
 test('consumer smoke reads npm 10 and npm 12 pack metadata', () => {
-  const entry = { filename: 'geoverse-dev-portolan-1.0.0-rc.3.tgz' };
+  const entry = { filename: 'geoverse-dev-portolan-1.0.0-rc.4.tgz' };
   assert.equal(packFilename(JSON.stringify([entry]), '@geoverse-dev/portolan'), entry.filename);
   assert.equal(packFilename(JSON.stringify({ '@geoverse-dev/portolan': entry }), '@geoverse-dev/portolan'), entry.filename);
   assert.throws(() => packFilename('{}', '@geoverse-dev/portolan'), /package filename/);

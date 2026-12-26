@@ -1,6 +1,6 @@
 # SDK status
 
-Status updated on 30 November 2026 while preparing `1.0.0-rc.1`.
+Status updated on 26 December 2026 while preparing `1.0.0-rc.4`.
 
 ## Implemented
 
@@ -14,11 +14,11 @@ Status updated on 30 November 2026 while preparing `1.0.0-rc.1`.
 
 | Gate | Result |
 | --- | --- |
-| Node tests | 19 passed |
+| Node tests | 26 passed |
 | Chromium tests | 3 passed |
 | Line coverage | 100% |
-| Branch coverage | 89.93% |
-| Shared Conformance | 101 passed, 0 failed |
+| Branch coverage | 87.91% |
+| Shared Conformance 0.8.0 | 123 passed, 0 failed |
 | npm audit | 0 known findings reported |
 | Package consumer | Runtime imports and TypeScript declarations pass |
 
@@ -29,4 +29,4 @@ Run `make check-all` to repeat the local gates. Generated reports and packages a
 - Metadata validation covers the shared profile only. It does not replace Rashid.
 - The SDK does not read geospatial asset bytes or publish to storage.
 - Browser behavior depends on the remote server's CORS policy.
-- Version `1.0.0-rc.1` is published on npm and verified from a clean Node 20 project.
+- Version `1.0.0-rc.4` is the release candidate covered by these results.
